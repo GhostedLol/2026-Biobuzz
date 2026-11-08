@@ -65,7 +65,8 @@ public class Robot {
                 .whenInactive(intake.stop());
 
         driver.getGamepadButton(GamepadKeys.Button.LEFT_BUMPER)
-                .whenActive(intake.run(-1));
+                .whenActive(intake.run(-1))
+                .whenInactive(intake.stop());
 
         intake.setDefaultCommand(intake.stop());
 

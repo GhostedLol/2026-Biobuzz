@@ -23,7 +23,7 @@ public class Shooter extends SubsystemBase {
     // goBILDA 5000 Series 12VDC motor (5000-0002-4008), 6000 RPM, no gearbox: 28 encoder ticks per revolution
     private static final double TICKS_PER_REV = 28.0;
     // Feed once within this many RPM of the target; the velocity PID tends to settle just under it
-    private static final double RPS_TOLERANCE = 1;
+    private static final double RPS_TOLERANCE = 0.5;
     public final double SHOOTER_RPS = 57;
     private static final double BREAKAWAY_RPS = 1.66;
     private static final double RAMP_VOLTS_PER_SECOND = 0.25;
@@ -51,11 +51,13 @@ public class Shooter extends SubsystemBase {
         leftShooter.setDirection(DcMotorEx.Direction.REVERSE);
     }
 
+    private void stopMotors() {
+        leftShooter.setPower(0);
+        rightShooter.setPower(0);
+    }
+
     public Command stop() {
-        return runOnce(() -> {
-            leftShooter.setPower(0);
-            rightShooter.setPower(0);
-        });
+        return runOnce(this::stopMotors);
     }
     public Command run() {
         pidf.reset();
@@ -67,15 +69,13 @@ public class Shooter extends SubsystemBase {
 
             leftShooter.setPower((pid_output+feed_output)/batteryVoltage.getVoltage());
             rightShooter.setPower((pid_output+feed_output)/batteryVoltage.getVoltage());
-        }, this::stop);
+        }, this::stopMotors);
     }
     public Command shoot(Indexer indexer, Intake intake) {
-        return runEnd(() -> {
-            Commands.parallel(
+        return Commands.parallel(
                 run(),
-                intake.run(0.5),
+                intake.run(1),
                 Commands.waitUntil(this::atRPS).andThen(indexer.feed(1)));
-        }, this::stop);
     }
 
 

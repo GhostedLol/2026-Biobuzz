@@ -28,14 +28,6 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 
 @Autonomous
 public class Autos extends CommandOpMode {
-    private static final double DRIVE_POWER = 0.4;
-    private static final double Sh = 1300;
-    private static final double FEED_POWER = 0.5;
-
-    private static final long SPIN_UP_MILLIS = 1000;
-    private static final long SHOOT_MILLIS = 4000;
-
-    // OpModes need a no-arg constructor, so everything is created in initialize()
     private Drive drive;
     private Indexer indexer;
     private Shooter shooter;
@@ -44,35 +36,26 @@ public class Autos extends CommandOpMode {
 
 //    Poses
     private final PoseFactory p = PoseFactory.degrees();
-
-//    public Command testingSequence() {
-//        return Commands.parallel(
-//                drive.bl(1).withTimeout(1),
-//                drive.bl(1).withTimeout(1),
-//                drive.bl(1).withTimeout(1),
-//                drive.bl(1).withTimeout(1),
-//                intake.run(1),
-//                Commands.waitMillis(2000),
-//                shooter.shoot(indexer, intake).withTimeout(3000));
-//    }
-
-    // Pedro poses are in inches and radians, x is forward and y is left of where the robot starts.
     public Command pathAuto() {
         Pose start = new Pose(136.2, 15, Math.toRadians(180));
         Pose point2 = new Pose(56, 15, Math.toRadians(180));
         Pose point3 = new Pose(56, 15, Math.toRadians(90));
         Pose shoot = new Pose(56, 7.8, Math.toRadians(90));
+        Pose point4 = new Pose(56, 20, Math.toRadians(90));
 
         Path part1 = line(start, point2).linear(start, point2);
         // Start from point2 so the heading turns 180 -> 90 along the path instead of jumping
         Path part2 = line(point2, shoot).linear(point2, shoot);
+        Path part3 = line(shoot, point4).linear(shoot, point4);
 
         return Commands.sequence(
                 drive.runOnce(() -> follower.setPose(start)),
                 Commands.sequence(
                     followPath(part1, point2).alongWith(intake.run(1)),
                     followPath(part2, shoot),
-                    shooter.run(indexer, intake)));
+                    shooter.shoot(indexer, intake).withTimeout(2000),
+                    Commands.waitMillis(2000),
+                    followPath(part3, point4)));
     }
 
     public Command turn90() {
@@ -92,7 +75,15 @@ public class Autos extends CommandOpMode {
                 interrupted -> {
                     if (interrupted) follower.stop();
                 },
-                () -> Math.abs(finishPos.x() - drive.getPos().xMm) < 0.5 & Math.abs(finishPos.y() - drive.getPos().yMm) < 0.5 & Math.abs(finishPos.heading() - drive.getPos().headingRad) < 0.15,
+                () -> {
+                    // follower.pose() is in inches/radians, same frame as finishPos
+                    Pose cur = follower.pose();
+                    boolean close = Math.abs(finishPos.x() - cur.x()) < 1.5
+                            && Math.abs(finishPos.y() - cur.y()) < 1.5
+                            && Math.abs(Math.IEEEremainder(finishPos.heading() - cur.heading(), 2 * Math.PI)) < 0.15;
+                    // Also move on if Pedro says the path is done, so a few inches of drift can't stall the auto
+                    return close || !follower.following();
+                },
                 drive);
     }
 

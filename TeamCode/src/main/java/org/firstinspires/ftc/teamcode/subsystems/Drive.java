@@ -54,7 +54,15 @@ public class Drive extends SubsystemBase {
         backRight.setPower((rotY + rotX - rx) / denominator);
     }
 
+    public Command autoDrive(double y, double x, double rx) {
+        return runEnd(() -> drive(y, x, rx), this::stop);
+    }
+
     public void stop() {
+        frontLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        backLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        frontRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        backRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         frontLeft.setPower(0);
         backLeft.setPower(0);
         frontRight.setPower(0);
