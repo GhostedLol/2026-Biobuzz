@@ -24,7 +24,7 @@ public class Shooter extends SubsystemBase {
     private static final double TICKS_PER_REV = 28.0;
     // Feed once within this many RPM of the target; the velocity PID tends to settle just under it
     private static final double RPS_TOLERANCE = 0.5;
-    public final double SHOOTER_RPS = 57;
+    public double SHOOTER_RPS = 56;
     private static final double BREAKAWAY_RPS = 1.66;
     private static final double RAMP_VOLTS_PER_SECOND = 0.25;
 
@@ -71,6 +71,10 @@ public class Shooter extends SubsystemBase {
             rightShooter.setPower((pid_output+feed_output)/batteryVoltage.getVoltage());
         }, this::stopMotors);
     }
+
+    public Command adjustRPS(double delta) {
+        return runOnce(() -> SHOOTER_RPS = (SHOOTER_RPS + delta));
+    }
     public Command shoot(Indexer indexer, Intake intake) {
         return Commands.parallel(
                 run(),
@@ -97,7 +101,6 @@ public class Shooter extends SubsystemBase {
         packet.put("shooterRPS2", rightShooter.getVelocity() / TICKS_PER_REV);
         packet.put("leftTPS", leftShooter.getVelocity());
         packet.put("rightTPS", rightShooter.getVelocity());
-        packet.put("shooterAppliedVoltage", appliedVoltage);
-        packet.put("shooterBreakawayVoltage", breakawayVoltage);
+        packet.put("shooterRPS", SHOOTER_RPS);
     }
 }

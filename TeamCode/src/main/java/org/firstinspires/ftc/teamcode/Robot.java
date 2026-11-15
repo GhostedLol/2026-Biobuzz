@@ -70,6 +70,20 @@ public class Robot {
 
         intake.setDefaultCommand(intake.stop());
 
+        //      FLAWAH
+        driver.getGamepadButton(GamepadKeys.Button.RIGHT_BUMPER)
+                .whenPressed(flower.activePosition())
+                .whenInactive(flower.resetPosition());
+
+        driver.getGamepadButton(GamepadKeys.Button.X)
+                .whenPressed(flower.resetPosition());
+
+        driver.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
+                .whenPressed(shooter.adjustRPS(-0.1));
+        driver.getGamepadButton(GamepadKeys.Button.DPAD_UP)
+                .whenPressed(shooter.adjustRPS(0.1));
+
+
 
         //      Shooter ︻デ═一
         Trigger shootTrigger = new Trigger(() -> driver.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > 0.5)
@@ -81,7 +95,7 @@ public class Robot {
         driver.getGamepadButton(GamepadKeys.Button.A).and(shootTrigger)
                 .whileActiveOnce(indexer.reverse(0.5).interruptOn(shooter::atRPS).andThen(indexer.feed(1)));
 
-        driver.getGamepadButton(GamepadKeys.Button.X)
+        driver.getGamepadButton(GamepadKeys.Button.Y)
                 .whenActive(indexer.feed(1))
                 .whenInactive(indexer.stop());
 

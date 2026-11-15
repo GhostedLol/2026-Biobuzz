@@ -13,7 +13,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 
 @Autonomous
-public class BasicAuto extends CommandOpMode {
+public class ParkFromCentre extends CommandOpMode {
     private Drive drive;
     private Indexer indexer;
     private Shooter shooter;
@@ -21,16 +21,7 @@ public class BasicAuto extends CommandOpMode {
 
     private Command RunAutonomous() {
         return Commands.sequence(
-            shooter.shoot(indexer, intake).withTimeout(10000),
-            shooter.stop().andThen(intake.stop()).andThen(indexer.stop()),
-            Commands.waitMillis(500),
-            drive.autoDrive(0, -1, 0.0).withTimeout(300),
-            Commands.waitMillis(500),
-            drive.autoDrive(-1, 0, 0.0).withTimeout(1600),
-            Commands.waitMillis(500),
-            drive.autoDrive(0, 1, 0.0).withTimeout(1500),
-            Commands.waitMillis(500),
-            drive.autoDrive(0, -0.5, 0.0).withTimeout(150));
+                drive.autoDrive(0.5, -1, 0.0).withTimeout(200));
     }
 
     @Override

@@ -30,7 +30,9 @@ public class Intake extends SubsystemBase {
         return runOnce(() -> setPower(power));
     }
 
-    public Command stop() {return runOnce(() -> setPower(0));}
+    public Command stop() {return run(() -> setPower(0));}
+
+    public Command autoStop() {return runOnce(() -> setPower(0));}
 
     public Command toggle() {
         return run(() -> setPower(currentPower > 0 ? 0 : 1));
