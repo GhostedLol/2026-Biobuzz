@@ -2,11 +2,15 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import android.util.Size;
 
+import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.ExposureControl;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.FocusControl;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainControl;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
@@ -14,6 +18,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Turns the robot to face the hub. The webcam only decides which gyro heading to face, and the
@@ -36,22 +41,34 @@ public class AutoAim {
     // Camera mount, measured from the robot's center (inches, degrees)
     public static double CAMERA_FORWARD = 0;
     public static double CAMERA_RIGHT = 0;
-    public static double CAMERA_PITCH_DEG = 0; // positive = tilted up
+    public static double CAMERA_PITCH_DEG = 40; // positive = tilted up, the tags are 37-43 up from our shooting spots
     // Final correction if shots miss to one side, positive = aim further left
     public static double AIM_TRIM_DEG = 0;
 
-    // "RED SCORING", "RED AUDIENCE", "BLUE SCORING" or "BLUE AUDIENCE", part of a name works too.
-    // Empty = whichever cluster is closest to straight ahead
-    public static String TARGET = "";
+    // Tag IDs: RED SCORING 30-33, RED AUDIENCE 34-37, BLUE AUDIENCE 38-41, BLUE SCORING 42-45
+    // Part of a name works too, empty = whichever cluster is closest to straight ahead
+    public static String TARGET = "RED AUDIENCE";
     public static double TARGET_TIMEOUT_SECONDS = 1.5;
-    // Lens calibration at 640x480, leave FX and FY at 0 to use the SDK's built-in calibration
+    // Logitech C615 at 640x480. Lens calibration is only needed for exact range, aiming works without.
+    // FX and FY at 0 use the SDK default lens, which shows a calibration warning
     public static double FX = 0, FY = 0, CX = 320, CY = 240;
+    // 1 reads the tags from furthest away, 2 or 3 is faster
+    public static double DECIMATION = 1;
+    // Fixed focus so it never hunts mid match, 0 = far away, negative = autofocus
+    public static double FOCUS = 0;
+    // 0 = automatic. If tags blur while turning try 8 with GAIN around 150
+    public static int EXPOSURE_MS = 0;
+    public static int GAIN = -1; // -1 = leave alone
 
     private static final double HISTORY_SECONDS = 1;
     private static final double RATE_SECONDS = 0.05;
 
     private final Drive drive;
     private AprilTagProcessor aprilTag;
+    private VisionPortal portal;
+    private double appliedDecimation, appliedFocus;
+    private int appliedExposure, appliedGain;
+    private boolean settingsApplied;
 
     // Recent gyro readings as {seconds, unwrapped heading}, to look up the heading when a frame was taken
     private final ArrayDeque<double[]> history = new ArrayDeque<>();
@@ -73,13 +90,13 @@ public class AutoAim {
         AprilTagProcessor.Builder builder = new AprilTagProcessor.Builder();
         if (FX > 0 && FY > 0) builder.setLensIntrinsics(FX, FY, CX, CY);
         aprilTag = builder.build();
-        aprilTag.setDecimation(2);
-        new VisionPortal.Builder()
+        portal = new VisionPortal.Builder()
                 .setCamera(webcam)
                 .setCameraResolution(new Size(640, 480))
                 .setStreamFormat(VisionPortal.StreamFormat.MJPEG)
                 .addProcessor(aprilTag)
                 .build();
+        FtcDashboard.getInstance().startCameraStream(portal, 10);
     }
 
     private double seconds(long nanos) {
@@ -101,8 +118,48 @@ public class AutoAim {
         history.addLast(new double[]{now, heading});
         while (now - history.peekFirst()[0] > HISTORY_SECONDS) history.removeFirst();
 
-        if (aprilTag != null) readCamera();
+        if (aprilTag != null) {
+            applyCameraSettings();
+            readCamera();
+        }
         if (fromCamera && now - targetTime > TARGET_TIMEOUT_SECONDS) hasTarget = false;
+    }
+
+    /** Sends the camera settings once it is streaming, and again when one changes on the dashboard. */
+    private void applyCameraSettings() {
+        if (portal.getCameraState() != VisionPortal.CameraState.STREAMING) return;
+        boolean first = !settingsApplied;
+        settingsApplied = true;
+
+        if (first || appliedDecimation != DECIMATION) {
+            appliedDecimation = DECIMATION;
+            aprilTag.setDecimation((float) Math.max(1, DECIMATION));
+        }
+        if (first || appliedFocus != FOCUS) {
+            appliedFocus = FOCUS;
+            FocusControl focus = portal.getCameraControl(FocusControl.class);
+            FocusControl.Mode mode = FOCUS < 0 ? FocusControl.Mode.ContinuousAuto : FocusControl.Mode.Fixed;
+            if (focus.isModeSupported(mode)) {
+                focus.setMode(mode);
+                if (FOCUS >= 0) {
+                    focus.setFocusLength(Math.max(focus.getMinFocusLength(), Math.min(focus.getMaxFocusLength(), FOCUS)));
+                }
+            }
+        }
+        if (first || appliedExposure != EXPOSURE_MS) {
+            appliedExposure = EXPOSURE_MS;
+            ExposureControl exposure = portal.getCameraControl(ExposureControl.class);
+            ExposureControl.Mode mode = EXPOSURE_MS > 0 ? ExposureControl.Mode.Manual : ExposureControl.Mode.AperturePriority;
+            if (exposure.isModeSupported(mode)) {
+                exposure.setMode(mode);
+                if (EXPOSURE_MS > 0) exposure.setExposure(EXPOSURE_MS, TimeUnit.MILLISECONDS);
+            }
+        }
+        if (first || appliedGain != GAIN) {
+            appliedGain = GAIN;
+            GainControl gain = portal.getCameraControl(GainControl.class);
+            if (GAIN >= 0) gain.setGain(Math.max(gain.getMinGain(), Math.min(gain.getMaxGain(), GAIN)));
+        }
     }
 
     private void readCamera() {
@@ -189,12 +246,20 @@ public class AutoAim {
         return hasTarget && Math.abs(getError()) <= TOLERANCE_DEG && Math.abs(rate) <= MAX_AIMED_RATE;
     }
 
+    public String getStatus() {
+        if (aprilTag == null) return "no camera";
+        if (portal.getCameraState() != VisionPortal.CameraState.STREAMING) return "camera starting";
+        if (!hasTarget) return "no target";
+        return isAimed() ? "AIMED" : String.format("%.1f deg off", getError());
+    }
+
     private static double wrap(double degrees) {
         return Math.IEEEremainder(degrees, 360);
     }
 
     public void addTelemetry(TelemetryPacket packet) {
         packet.put("aimCamera", aprilTag != null);
+        packet.put("aimStatus", getStatus());
         packet.put("aimTarget", hasTarget ? targetName : "none");
         packet.put("aimError", hasTarget ? getError() : 0);
         packet.put("aimHeading", heading);

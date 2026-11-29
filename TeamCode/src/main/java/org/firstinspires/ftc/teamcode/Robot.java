@@ -148,6 +148,7 @@ public class Robot {
 
         dashboard.sendTelemetryPacket(packet);
         telemetry.addData("Status", "Running");
+        telemetry.addData("Auto aim", aim.getStatus());
         telemetry.update();
     }
 }
