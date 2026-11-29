@@ -22,10 +22,13 @@ import java.util.List;
  */
 @Config
 public class AutoAim {
+    // Everything here shows up in FTC Dashboard under Configuration > AutoAim and changes live, except
+    // the lens calibration, which needs the OpMode restarted. Copy good values back into this file.
+
     // Turning, tune with the "Aim Turn Tuner" OpMode (no camera needed)
-    public static double KP = 0.015;          // power per degree
-    public static double KD = 0.001;          // power per degree/second
-    public static double KS = 0.06;           // power that just barely gets the robot turning
+    public static double KP = 0.012;
+    public static double KD = 0.0005;
+    public static double KS = 0.10;     // power that just barely gets the robot turning
     public static double MAX_TURN = 0.6;
     public static double TOLERANCE_DEG = 1.5;
     public static double MAX_AIMED_RATE = 10; // degrees/second
@@ -194,6 +197,9 @@ public class AutoAim {
         packet.put("aimCamera", aprilTag != null);
         packet.put("aimTarget", hasTarget ? targetName : "none");
         packet.put("aimError", hasTarget ? getError() : 0);
+        packet.put("aimHeading", heading);
+        packet.put("aimTargetHeading", hasTarget ? targetHeading : heading);
+        packet.put("aimTurnPower", turnPower());
         packet.put("aimTurnRate", rate);
         packet.put("aimBearing", bearing);
         packet.put("aimRange", range);

@@ -103,6 +103,7 @@ public class Robot {
         Trigger shootTrigger = new Trigger(() -> driver.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > 0.5)
                 .whenActive(shooter.run())
                 .whenActive(intake.run(1))
+                .whenInactive(intake.stop())
                 .whenInactive(shooter.stop());
 
         driver.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
