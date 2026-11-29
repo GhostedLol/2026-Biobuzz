@@ -16,8 +16,8 @@ import com.seattlesolvers.solverslib.command.SubsystemBase;
 public class Flower extends SubsystemBase {
     private final Servo leftServo;
     private final Servo rightServo; //Tower Pro MG995, max
-    private double activePos = 0.84;
-    private double staticPos = 0.0;
+    private double activePos = 0.05;
+    private double staticPos = 0.9;
 
 
     public Flower(HardwareMap hardwareMap) {
@@ -36,7 +36,7 @@ public class Flower extends SubsystemBase {
     }
 
     public Command resetPosition() {
-        return run(() -> setPos(0));
+        return run(() -> setPos(staticPos));
     }
 
     /** Moves to the live-adjustable active position (read when the command runs). */

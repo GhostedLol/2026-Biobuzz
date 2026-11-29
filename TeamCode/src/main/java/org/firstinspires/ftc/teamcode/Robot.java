@@ -78,17 +78,23 @@ public class Robot {
         driver.getGamepadButton(GamepadKeys.Button.X)
                 .whenPressed(flower.resetPosition());
 
-        driver.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
-                .whenPressed(shooter.adjustRPS(-0.1));
-        driver.getGamepadButton(GamepadKeys.Button.DPAD_UP)
-                .whenPressed(shooter.adjustRPS(0.1));
+        driver.getGamepadButton(GamepadKeys.Button.DPAD_RIGHT)
+                .whenPressed(flower.adjustActivePosition(0.05));
+        driver.getGamepadButton(GamepadKeys.Button.DPAD_LEFT)
+                .whenPressed(flower.adjustActivePosition(-0.05));
 
 
 
         //      Shooter ︻デ═一
         Trigger shootTrigger = new Trigger(() -> driver.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > 0.5)
                 .whenActive(shooter.run())
+                .whenActive(intake.run(1))
                 .whenInactive(shooter.stop());
+
+        driver.getGamepadButton(GamepadKeys.Button.DPAD_DOWN)
+                        .whenPressed(shooter.adjustRPS(-0.5));
+        driver.getGamepadButton(GamepadKeys.Button.DPAD_UP)
+                .whenPressed(shooter.adjustRPS(0.5));
 
 
         //      Indexer! Only runs while both A and the right trigger are held

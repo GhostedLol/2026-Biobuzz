@@ -23,18 +23,12 @@ public class Shooter extends SubsystemBase {
     // goBILDA 5000 Series 12VDC motor (5000-0002-4008), 6000 RPM, no gearbox: 28 encoder ticks per revolution
     private static final double TICKS_PER_REV = 28.0;
     // Feed once within this many RPM of the target; the velocity PID tends to settle just under it
-    private static final double RPS_TOLERANCE = 0.5;
-    public double SHOOTER_RPS = 56;
-    private static final double BREAKAWAY_RPS = 1.66;
-    private static final double RAMP_VOLTS_PER_SECOND = 0.25;
-
-    private double appliedVoltage = 0;
-    private double breakawayVoltage = 0;
-    
+    private static final double RPS_TOLERANCE = 1;
+    public double SHOOTER_RPS = 53.0;
     private final VoltageSensor batteryVoltage;
     private final DcMotorEx leftShooter;
     private final DcMotorEx rightShooter;
-    PIDFController pidf = new PIDFController(2, 0, 0, 0);
+    PIDFController pidf = new PIDFController(1.5, 0, 0, 0);
     SimpleMotorFeedforward feedforward = new SimpleMotorFeedforward(0.4, 0.135, 0.119);
 
     public Shooter(HardwareMap hardwareMap) {
