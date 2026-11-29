@@ -5,6 +5,7 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.seattlesolvers.solverslib.command.Command;
 import com.seattlesolvers.solverslib.command.CommandScheduler;
 import com.seattlesolvers.solverslib.command.Commands;
 import com.seattlesolvers.solverslib.command.InstantCommand;
@@ -14,6 +15,7 @@ import com.seattlesolvers.solverslib.gamepad.GamepadEx;
 import com.seattlesolvers.solverslib.gamepad.GamepadKeys;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.subsystems.AutoAim;
 import org.firstinspires.ftc.teamcode.subsystems.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Indexer;
@@ -24,6 +26,7 @@ import java.util.function.BooleanSupplier;
 
 public class Robot {
     private final Drive drive;
+    private final AutoAim aim;
     private final Intake intake;
     private final Indexer indexer;
     private final Shooter shooter;
@@ -39,6 +42,7 @@ public class Robot {
         dashboard = FtcDashboard.getInstance();
 
         drive = new Drive(hardwareMap);
+        aim = new AutoAim(hardwareMap, drive, true);
 
         intake = new Intake(hardwareMap);
         indexer = new Indexer(hardwareMap);
@@ -56,7 +60,17 @@ public class Robot {
                 drive.run(() -> drive.drive(
                         -gamepad.left_stick_y, gamepad.left_stick_x, gamepad.right_stick_x)));
         driver.getGamepadButton(GamepadKeys.Button.OPTIONS)
-                .whenPressed(drive::resetYaw);
+                .whenPressed(() -> {
+                    drive.resetYaw();
+                    aim.reset();
+                });
+
+        //      Auto aim! B toggles it, moving the right stick takes over again
+        Command autoAim = drive.run(() -> drive.drive(
+                        -gamepad.left_stick_y, gamepad.left_stick_x, aim.turnPower()))
+                .interruptOn(() -> Math.abs(gamepad.right_stick_x) > 0.2);
+        driver.getGamepadButton(GamepadKeys.Button.B)
+                .toggleWhenPressed(autoAim);
 
 
         //      Intake oooooo
@@ -98,8 +112,11 @@ public class Robot {
 
 
         //      Indexer! Only runs while both A and the right trigger are held
+        // With auto aim on and a target found, also waits until the robot is aimed
+        BooleanSupplier readyToShoot = () -> shooter.atRPS()
+                && (!autoAim.isScheduled() || !aim.hasTarget() || aim.isAimed());
         driver.getGamepadButton(GamepadKeys.Button.A).and(shootTrigger)
-                .whileActiveOnce(indexer.reverse(0.5).interruptOn(shooter::atRPS).andThen(indexer.feed(1)));
+                .whileActiveOnce(indexer.reverse(0.5).interruptOn(readyToShoot).andThen(indexer.feed(1)));
 
         driver.getGamepadButton(GamepadKeys.Button.Y)
                 .whenActive(indexer.feed(1))
@@ -114,8 +131,11 @@ public class Robot {
     }
 
     public void robotPeriodic() {
+        aim.update();
+
         TelemetryPacket packet = new TelemetryPacket();
         drive.addTelemetry(packet);
+        aim.addTelemetry(packet);
         intake.addTelemetry(packet);
         indexer.addTelemetry(packet);
         shooter.addTelemetry(packet);
@@ -137,4 +157,5 @@ public class Robot {
 //Intake: hold the left trigger.
 //Outtake: hold the left bumper.
 //Reset yaw: press options
+//Auto aim: press B to turn on or off, right stick also turns it off
 //Force index: hold X
