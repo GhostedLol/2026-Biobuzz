@@ -24,6 +24,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 
 import java.util.function.BooleanSupplier;
 
+
 public class Robot {
     private final Drive drive;
     private final AutoAim aim;
@@ -31,6 +32,7 @@ public class Robot {
     private final Indexer indexer;
     private final Shooter shooter;
     private final Flower flower;
+    private final Command autoAim;
 
     private final GamepadEx driver;
     private final Telemetry telemetry;
@@ -65,20 +67,13 @@ public class Robot {
                     aim.reset();
                 });
 
-        //      Auto aim! B toggles it, moving the right stick takes over again
-        Command autoAim = drive.run(() -> drive.drive(
-                        -gamepad.left_stick_y, gamepad.left_stick_x, aim.turnPower()))
-                .interruptOn(() -> Math.abs(gamepad.right_stick_x) > 0.2);
-        driver.getGamepadButton(GamepadKeys.Button.B)
-                .toggleWhenPressed(autoAim);
-
 
         //      Intake oooooo
         new Trigger(() -> driver.getTrigger(GamepadKeys.Trigger.LEFT_TRIGGER) > 0.5)
                 .whenActive(intake.run(1))
                 .whenInactive(intake.stop());
 
-        driver.getGamepadButton(GamepadKeys.Button.LEFT_BUMPER)
+        driver.getGamepadButton(GamepadKeys.Button.B)
                 .whenActive(intake.run(-1))
                 .whenInactive(intake.stop());
 
@@ -113,15 +108,26 @@ public class Robot {
 
 
         //      Indexer! Only runs while both A and the right trigger are held
-        // With auto aim on and a target found, also waits until the robot is aimed
-        BooleanSupplier readyToShoot = () -> shooter.atRPS()
-                && (!autoAim.isScheduled() || !aim.hasTarget() || aim.isAimed());
         driver.getGamepadButton(GamepadKeys.Button.A).and(shootTrigger)
-                .whileActiveOnce(indexer.reverse(0.5).interruptOn(readyToShoot).andThen(indexer.feed(1)));
+                .whileActiveOnce(indexer.reverse(0.5).interruptOn(shooter::atRPS).andThen(indexer.feed(1)));
 
         driver.getGamepadButton(GamepadKeys.Button.Y)
                 .whenActive(indexer.feed(1))
                 .whenInactive(indexer.stop());
+
+
+        //      Auto aim and shoot! While the left bumper is held: turns to face the hub, drives to the
+        // shooting distance and spins up the shooter. Feeds like A + right trigger once it's aimed,
+        // at the distance and up to speed
+        autoAim = drive.run(() -> drive.driveRobotCentric(aim.drivePower(), 0, aim.turnPower()));
+        Trigger autoShoot = driver.getGamepadButton(GamepadKeys.Button.LEFT_BUMPER)
+                .whileActiveOnce(autoAim)
+                .whenActive(shooter.run())
+                .whenActive(intake.run(1))
+                .whenInactive(intake.stop())
+                .whenInactive(shooter.stop());
+        BooleanSupplier readyToShoot = () -> shooter.atRPS() && aim.isAimed() && aim.isInRange();
+        autoShoot.whileActiveOnce(indexer.reverse(0.5).interruptOn(readyToShoot).andThen(indexer.feed(1)));
 
         indexer.setDefaultCommand(indexer.reverse(0.5));
 
@@ -148,7 +154,10 @@ public class Robot {
 
         dashboard.sendTelemetryPacket(packet);
         telemetry.addData("Status", "Running");
-        telemetry.addData("Auto aim", aim.getStatus());
+        telemetry.addData("Auto aim", (autoAim.isScheduled() ? "ON, " : "off, ") + aim.getStatus());
+        telemetry.addData("Aim power", "turn %.2f  drive %.2f", aim.turnPower(), aim.drivePower());
+        telemetry.addData("Heading", "%.1f", drive.getHeading());
+        telemetry.addData("Loop time", "%.0f ms", loop_time);
         telemetry.update();
     }
 }
@@ -157,7 +166,7 @@ public class Robot {
 //Spin shoot: hold the right trigger.
 //Index: hold A (only works when shooter has spun up).
 //Intake: hold the left trigger.
-//Outtake: hold the left bumper.
+//Outtake: hold B.
 //Reset yaw: press options
-//Auto aim: press B to turn on or off, right stick also turns it off
+//Auto aim and shoot: hold the left bumper, it faces the hub, drives to the shooting distance, spins up and feeds once ready
 //Force index: hold X

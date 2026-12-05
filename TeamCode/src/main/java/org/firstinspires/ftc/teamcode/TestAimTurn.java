@@ -31,6 +31,7 @@ public class TestAimTurn extends LinearOpMode {
         waitForStart();
 
         while (opModeIsActive()) {
+            drive.periodic(); // reads the gyro, the CommandScheduler isn't running here
             aim.update();
 
             double turn = 0;

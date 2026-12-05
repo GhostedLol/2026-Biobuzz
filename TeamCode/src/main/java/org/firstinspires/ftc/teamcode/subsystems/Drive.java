@@ -4,6 +4,7 @@ import static com.seattlesolvers.solverslib.command.Commands.runOnce;
 
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.buildingblockrobotics.expander.BBRDigitalExpander;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -22,6 +23,8 @@ public class Drive extends SubsystemBase {
     private final BBRDigitalExpander exp;
 
     private final boolean gyroCalibrated;
+    // Read once per loop in periodic(), every gyro read is a slow I2C transfer
+    private double heading;
 
     public Drive(HardwareMap hardwareMap) {
         frontLeft = hardwareMap.get(DcMotor.class, "frontLeft");
@@ -36,6 +39,12 @@ public class Drive extends SubsystemBase {
         exp = hardwareMap.get(BBRDigitalExpander.class, "expander");
         gyroCalibrated = exp.calibrateGyro();
         exp.resetHeading();
+        heading = exp.getHeading();
+
+        // Read all motor encoders in one transfer per hub instead of one each
+        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.AUTO);
+        }
     }
 
     public void drive(double y, double x, double rx) {
@@ -44,14 +53,26 @@ public class Drive extends SubsystemBase {
         double rotX = x * Math.cos(-botHeading) - y * Math.sin(-botHeading);
         double rotY = x * Math.sin(-botHeading) + y * Math.cos(-botHeading);
 
+        driveRobotCentric(rotY, rotX, rx);
+    }
+
+    /** Forward, strafe (positive = right) and turn (positive = right), relative to the robot. */
+    public void driveRobotCentric(double rotY, double rotX, double rx) {
         rotX = rotX * 1.1;
 
-
         double denominator = Math.max(Math.abs(rotY) + Math.abs(rotX) + Math.abs(rx), 1);
-        frontLeft.setPower((rotY + rotX + rx) / denominator);
-        backLeft.setPower((rotY - rotX + rx) / denominator);
-        frontRight.setPower((rotY - rotX - rx) / denominator);
-        backRight.setPower((rotY + rotX - rx) / denominator);
+        setPowers((rotY + rotX + rx) / denominator, (rotY - rotX + rx) / denominator,
+                (rotY - rotX - rx) / denominator, (rotY + rotX - rx) / denominator);
+    }
+
+    // Remembered for telemetry, asking the hub for them costs a transfer each
+    private double flPower, blPower, frPower, brPower;
+
+    private void setPowers(double fl, double bl, double fr, double br) {
+        frontLeft.setPower(flPower = fl);
+        backLeft.setPower(blPower = bl);
+        frontRight.setPower(frPower = fr);
+        backRight.setPower(brPower = br);
     }
 
     public Command autoDrive(double y, double x, double rx) {
@@ -63,18 +84,22 @@ public class Drive extends SubsystemBase {
         backLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         frontRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         backRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        frontLeft.setPower(0);
-        backLeft.setPower(0);
-        frontRight.setPower(0);
-        backRight.setPower(0);
+        setPowers(0, 0, 0, 0);
     }
 
     public void resetYaw() {
         exp.resetHeading();
+        heading = 0;
     }
 
+    @Override
+    public void periodic() {
+        heading = exp.getHeading();
+    }
+
+    /** Heading in degrees from the last periodic(). OpModes without the CommandScheduler must call periodic() each loop. */
     public double getHeading() {
-        return exp.getHeading();
+        return heading;
     }
 
     public BBRDigitalExpander.Pose2D getPos() {
@@ -90,9 +115,9 @@ public class Drive extends SubsystemBase {
         packet.put("blPos", backLeft.getCurrentPosition());
         packet.put("brPos", backRight.getCurrentPosition());
 
-        packet.put("flPower", frontLeft.getPower());
-        packet.put("frPower", frontRight.getPower());
-        packet.put("blPower", backLeft.getPower());
-        packet.put("brPower", backRight.getPower());
+        packet.put("flPower", flPower);
+        packet.put("frPower", frPower);
+        packet.put("blPower", blPower);
+        packet.put("brPower", brPower);
     }
 }

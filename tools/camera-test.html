@@ -5,13 +5,13 @@
 body{font:15px/1.5 system-ui,sans-serif;margin:16px;max-width:1100px;background:#fff;color:#111}
 canvas{max-width:100%;border:1px solid #888}
 label{display:inline-block;margin:4px 16px 4px 0}
-#tags canvas{width:3.25in;height:3.25in;border:0;image-rendering:pixelated}
+#tags svg{width:3.25in;height:3.25in;display:block;margin:auto}
 #tags{display:none;gap:0.5in 0;flex-wrap:wrap}
-#tags div{padding:0.5in;border:1px dashed #aaa;text-align:center}
+#tags div{padding:0.5in;border:1px dashed #aaa;text-align:center;break-inside:avoid}
 body.tags>*:not(#tags){display:none} body.tags #tags{display:flex}
 pre{background:#f2f2f2;padding:8px;white-space:pre-wrap}
 </style></head><body>
-<h1>Camera test (BIOBUZZ tags, C615 at 640x480)</h1>
+<h1>Camera test (BIOBUZZ tags, 640x480)</h1>
 <p>Not the SDK's detector, but a fair check of focus, blur and tag size.
 <button id="print">Print tags 34-37</button> Print at 100% scale. The black square must measure 3.25 inches.</p>
 <div><label>Camera <select id="cam"></select></label><button id="go">Start</button></div>
@@ -173,9 +173,12 @@ function loop() {
   setTimeout(loop, 60);
 }
 for (let id = 34; id <= 37; id++) {
-  const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.fillRect(0, 0, 8, 8); x.fillStyle = '#fff';
-  for (let i = 0; i < 36; i++) if ((codes[id - FIRST] >> BigInt(35 - i)) & 1n) x.fillRect(BX[i], BY[i], 1, 1);
-  const w = document.createElement('div'); w.append(c); w.append(document.createElement('br'), 'ID ' + id); $('tags').append(w);
+  // Vector, browsers blur a scaled up canvas when printing. One path so no seams show between squares
+  let white = '';
+  for (let i = 0; i < 36; i++) if ((codes[id - FIRST] >> BigInt(35 - i)) & 1n) white += 'M' + BX[i] + ' ' + BY[i] + 'h1v1h-1z';
+  const w = document.createElement('div');
+  w.innerHTML = '<svg viewBox="0 0 8 8"><path fill="#000" d="M0 0h8v8h-8z"/><path fill="#fff" d="' + white + '"/></svg>ID ' + id;
+  $('tags').append(w);
 }
 $('print').onclick = () => { document.body.classList.add('tags'); print(); document.body.classList.remove('tags'); };
 if (location.hash === '#auto') $('go').click();
