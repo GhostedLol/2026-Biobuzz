@@ -24,7 +24,7 @@ public class Shooter extends SubsystemBase {
     private static final double TICKS_PER_REV = 28.0;
     // Feed once within this many RPM of the target; the velocity PID tends to settle just under it
     private static final double RPS_TOLERANCE = 1;
-    public double SHOOTER_RPS = 53.0;
+    public double SHOOTER_RPS = 53.5;
     private final VoltageSensor batteryVoltage;
     private final DcMotorEx leftShooter;
     private final DcMotorEx rightShooter;

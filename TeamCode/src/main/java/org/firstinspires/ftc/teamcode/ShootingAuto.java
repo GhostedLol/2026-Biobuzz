@@ -22,7 +22,7 @@ public class ShootingAuto extends CommandOpMode {
     private Command RunAutonomous() {
         return Commands.sequence(
             Commands.waitUntil(this::opModeIsActive),
-            shooter.shoot(indexer, intake).withTimeout(8000),
+            shooter.shoot(indexer, intake).withTimeout(5000),
             shooter.stop().andThen(intake.autoStop()).andThen(indexer.stop()),
             Commands.waitMillis(500),
             drive.autoDrive(-0.5, 0, 0.0).withTimeout(150),

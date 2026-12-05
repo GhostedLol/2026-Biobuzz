@@ -59,7 +59,7 @@ public class Robot {
 
         //      Drive vroom vroom
         drive.setDefaultCommand(
-                drive.run(() -> drive.drive(
+                drive.run(() -> drive.driveHoldingHeading(
                         -gamepad.left_stick_y, gamepad.left_stick_x, gamepad.right_stick_x)));
         driver.getGamepadButton(GamepadKeys.Button.OPTIONS)
                 .whenPressed(() -> {
@@ -168,5 +168,6 @@ public class Robot {
 //Intake: hold the left trigger.
 //Outtake: hold B.
 //Reset yaw: press options
+//Heading hold: with the right stick centered the robot keeps facing the same way, so the intake can't drag it around
 //Auto aim and shoot: hold the left bumper, it faces the hub, drives to the shooting distance, spins up and feeds once ready
 //Force index: hold X

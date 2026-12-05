@@ -23,7 +23,9 @@ import org.opencv.core.Core;
 import org.opencv.core.Mat;
 
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -53,7 +55,7 @@ public class AutoAim {
 
     // Driving to the shooting distance, from the robot's center to the hub's tags (inches).
     // Park where shots go in, read aimDistance on the dashboard and put it here
-    public static double SHOOT_DISTANCE = 47;
+    public static double SHOOT_DISTANCE = 48;
     public static double DISTANCE_TOLERANCE = 2;
     public static double DRIVE_KP = 0.03;
     public static double DRIVE_KS = 0.06;    // power that just barely gets the robot moving
@@ -68,6 +70,15 @@ public class AutoAim {
     // 1 reads the tags from furthest away, 2 or 3 is faster
     public static double DECIMATION = 1;
 
+    // Hub tip detection, used by ReverseShootingAuto. The camera can't see the hub's tags before it tips,
+    // they move while it tips and are still afterwards, so it has tipped once a tag is seen holding still.
+    // A tag is still while it stays within this many inches of one spot. Compare hubMovement on the dashboard
+    public static double TIP_STILL_INCHES = 1;
+    // It has to stay still this long, so a pause partway through the tip doesn't count
+    public static double TIP_HOLD_SECONDS = 0.5;
+    // Only watches tags this close to straight ahead, so the hub next to ours isn't mistaken for it
+    public static double TIP_MAX_BEARING_DEG = 20;
+
     // Logitech C615. Fixed focus so it never hunts mid match, negative = autofocus.
     // Sharp from 0 to 68 in steps of 17, its autofocus sometimes stops at a blurry 85
     public static double FOCUS = 34;
@@ -81,6 +92,8 @@ public class AutoAim {
     private static final double RATE_SECONDS = 0.05;
     // Stops driving when the last distance is older than this, it's only measured on camera frames
     private static final double DISTANCE_TIMEOUT_SECONDS = 0.25;
+    // Losing the tags for longer than this restarts the TIP_HOLD_SECONDS count
+    private static final double TIP_MAX_GAP_SECONDS = 0.25;
 
     private final Drive drive;
     private AprilTagProcessor aprilTag;
@@ -97,6 +110,17 @@ public class AutoAim {
     private boolean hasTarget, fromCamera;
     private double targetHeading, targetTime, distance, bearing;
     private String targetName = "none";
+
+    // Each cluster is watched separately
+    private final Map<String, HubEnd> hubEnds = new HashMap<>();
+    private boolean watchingHub, hubTipped;
+    private double hubMovement, hubStillSeconds;
+    private String hubName = "none";
+
+    private static class HubEnd {
+        double x, y, z; // the spot it is being still around
+        double stillSince, lastSeen;
+    }
 
     public AutoAim(HardwareMap hardwareMap, Drive drive, boolean useCamera) {
         this.drive = drive;
@@ -206,6 +230,8 @@ public class AutoAim {
         List<AprilTagDetection> detections = aprilTag.getFreshDetections();
         if (detections == null) return;
 
+        if (watchingHub) watchHub(detections);
+
         AprilTagClusterDetection best = null;
         for (AprilTagDetection detection : detections) {
             if (!(detection instanceof AprilTagClusterDetection) || detection.ftcPose == null) continue;
@@ -227,6 +253,67 @@ public class AutoAim {
         targetTime = frameTime;
         hasTarget = true;
         fromCamera = true;
+    }
+
+    /** Start waiting for the hub to tip. */
+    public void startWatchingHub() {
+        hubEnds.clear();
+        watchingHub = true;
+        hubTipped = false;
+        hubName = "none";
+        hubMovement = 0;
+        hubStillSeconds = 0;
+    }
+
+    /** True once a hub tag has been seen holding still, and stays true. Never true without a camera. */
+    public boolean hasHubTipped() {
+        return hubTipped;
+    }
+
+    /** The robot must not move while this is watching, or the tags look like they are moving. */
+    private void watchHub(List<AprilTagDetection> detections) {
+        double longestStill = -1;
+        for (AprilTagDetection detection : detections) {
+            if (!(detection instanceof AprilTagClusterDetection) || detection.ftcPose == null) continue;
+            String name = ((AprilTagClusterDetection) detection).metadata.name;
+            if (!name.contains(TARGET) || Math.abs(bearing(detection)) > TIP_MAX_BEARING_DEG) continue;
+
+            double time = seconds(detection.frameAcquisitionNanoTime);
+            double x = detection.ftcPose.x, y = detection.ftcPose.y, z = detection.ftcPose.z;
+            HubEnd end = hubEnds.get(name);
+            boolean restart = end == null || time - end.lastSeen > TIP_MAX_GAP_SECONDS;
+            if (end == null) {
+                end = new HubEnd();
+                hubEnds.put(name, end);
+            }
+
+            // Measured from where it settled, not from the last frame, so a slow swing still counts as moving
+            double movement = restart ? 0 : Math.sqrt(
+                    (x - end.x) * (x - end.x) + (y - end.y) * (y - end.y) + (z - end.z) * (z - end.z));
+            if (restart || movement > TIP_STILL_INCHES) {
+                end.x = x;
+                end.y = y;
+                end.z = z;
+                end.stillSince = time;
+            }
+            end.lastSeen = time;
+
+            double still = time - end.stillSince;
+            if (still >= TIP_HOLD_SECONDS) hubTipped = true;
+            if (still > longestStill) {
+                longestStill = still;
+                hubName = name;
+                hubMovement = movement;
+                hubStillSeconds = still;
+            }
+        }
+    }
+
+    public String getHubStatus() {
+        if (aprilTag == null) return "no camera";
+        if (hubTipped) return "TIPPED";
+        if (hubName.equals("none")) return "hub not seen";
+        return String.format("waiting, %s still %.1f of %.1f s", hubName, hubStillSeconds, TIP_HOLD_SECONDS);
     }
 
     /** Direction to the target from the robot's center in degrees, positive = left. */
@@ -349,5 +436,9 @@ public class AutoAim {
         packet.put("aimDrivePower", drivePower());
         packet.put("aimed", isAimed());
         packet.put("inRange", isInRange());
+        packet.put("hubStatus", getHubStatus());
+        packet.put("hubMovement", hubMovement);
+        packet.put("hubStillSeconds", hubStillSeconds);
+        packet.put("hubTipped", hubTipped);
     }
 }
